@@ -18,7 +18,33 @@ rules_version = '2';
 //   - type: string (required, enum: 'regular' | 'new')
 //   - note: string (required, length 0..300)
 //   - firstSeen: string (required, YYYY-MM-DD, length == 10)
-//   - dates: list of YYYY-MM-DD strings (required, size <= 2000)
+//   - dates: list of YYYY-MM-DD strings (required, size <= 2000; first/last validated)
+//   - updatedAt: timestamp (required, e.g., serverTimestamp())
+//   - billingPackage: string (required, enum: 'daily' | 'weekly' | 'monthly')
+//   - customPrice: null or number (required, 0 <= value <= 1000000 if non-null)
+//   - monthlyCutoffOverride: null or int (required, 1 <= value <= 31 if non-null)
+//   - packageStartDate: string (required, YYYY-MM-DD, length == 10)
+//   - payments: list of payment entry maps (required, size <= 1000; first/last validated)
+//       Payment entry fields (all required, no extras):
+//         - periodKey: string (length 1..60)
+//         - packageType: string (enum: 'daily' | 'weekly' | 'monthly')
+//         - periodStart: string (YYYY-MM-DD, length == 10)
+//         - periodEnd: string (YYYY-MM-DD, length == 10)
+//         - amount: number (0 <= value <= 1000000)
+//         - paidAt: string (YYYY-MM-DD, length == 10)
+//         - note: string (length 0..120)
+//
+// Collection: /users/{userId}/settings/{settingId}
+// Document ID: settingId (must equal 'billing')
+// Access: Strictly private to the authenticated owner (request.auth.uid == userId).
+// Fields:
+//   - id: string (required, immutable, must equal settingId == 'billing')
+//   - monthlyCutoffDay: int (required, 1 <= value <= 31)
+//   - rates: map (required, exact keys: 'car', 'motorcycle', 'red_plate', 'tricycle', 'no_plate')
+//       Each kind map (required, exact keys: 'daily', 'weekly', 'monthly'):
+//         - daily: number (0 <= value <= 1000000)
+//         - weekly: number (0 <= value <= 1000000)
+//         - monthly: number (0 <= value <= 1000000)
 //   - updatedAt: timestamp (required, e.g., serverTimestamp())
 //
 // All other collections and document paths are denied by default.
@@ -60,13 +86,54 @@ service cloud.firestore {
     }
 
     // Validate a YYYY-MM-DD date string format (10 chars)
+    // Note: validates format only, not calendar validity (e.g., Feb 31).
     function isValidIsoDateString(value) {
       return value is string &&
         value.size() == 10 &&
         value.matches('^\\d{4}-\\d{2}-\\d{2}$');
     }
 
-    // Validate that a list enforces size limits and basic element sanity
+    // Validate a monetary amount (0 to 1,000,000)
+    function isValidMonetaryAmount(value) {
+      return value is number &&
+        value >= 0 &&
+        value <= 1000000;
+    }
+
+    // Validate a monthly cutoff day integer (1 to 31)
+    function isValidCutoffDay(value) {
+      return value is int &&
+        value >= 1 &&
+        value <= 31;
+    }
+
+    // Validate a single payment entry map
+    function isValidPaymentEntry(entry) {
+      let allowedKeys = [
+        'periodKey',
+        'packageType',
+        'periodStart',
+        'periodEnd',
+        'amount',
+        'paidAt',
+        'note'
+      ];
+      let validPackages = ['daily', 'weekly', 'monthly'];
+
+      return entry is map &&
+        entry.keys().hasOnly(allowedKeys) &&
+        entry.keys().hasAll(allowedKeys) &&
+        validStringLength(entry.periodKey, 1, 60) &&
+        entry.packageType is string &&
+        entry.packageType in validPackages &&
+        isValidIsoDateString(entry.periodStart) &&
+        isValidIsoDateString(entry.periodEnd) &&
+        isValidMonetaryAmount(entry.amount) &&
+        isValidIsoDateString(entry.paidAt) &&
+        validStringLength(entry.note, 0, 120);
+    }
+
+    // Validate that a date list enforces size limits and first/last element format
     function isValidDateList(datesList, maxSize) {
       return datesList is list &&
         datesList.size() <= maxSize &&
@@ -77,6 +144,45 @@ service cloud.firestore {
             isValidIsoDateString(datesList[datesList.size() - 1])
           )
         );
+    }
+
+    // Validate that a payments list enforces size limits and first/last element structure
+    function isValidPaymentList(paymentsList, maxSize) {
+      return paymentsList is list &&
+        paymentsList.size() <= maxSize &&
+        (
+          paymentsList.size() == 0 ||
+          (
+            isValidPaymentEntry(paymentsList[0]) &&
+            isValidPaymentEntry(paymentsList[paymentsList.size() - 1])
+          )
+        );
+    }
+
+    // Validate a vehicle kind's package rate map
+    function isValidVehicleRates(rateMap) {
+      let packageKeys = ['daily', 'weekly', 'monthly'];
+
+      return rateMap is map &&
+        rateMap.keys().hasOnly(packageKeys) &&
+        rateMap.keys().hasAll(packageKeys) &&
+        isValidMonetaryAmount(rateMap.daily) &&
+        isValidMonetaryAmount(rateMap.weekly) &&
+        isValidMonetaryAmount(rateMap.monthly);
+    }
+
+    // Validate the billing rates map across all vehicle kinds
+    function isValidRatesMap(rates) {
+      let kindKeys = ['car', 'motorcycle', 'red_plate', 'tricycle', 'no_plate'];
+
+      return rates is map &&
+        rates.keys().hasOnly(kindKeys) &&
+        rates.keys().hasAll(kindKeys) &&
+        isValidVehicleRates(rates.car) &&
+        isValidVehicleRates(rates.motorcycle) &&
+        isValidVehicleRates(rates.red_plate) &&
+        isValidVehicleRates(rates.tricycle) &&
+        isValidVehicleRates(rates.no_plate);
     }
 
     // Validate that immutable fields have not changed on update
@@ -98,11 +204,17 @@ service cloud.firestore {
         'note',
         'firstSeen',
         'dates',
-        'updatedAt'
+        'updatedAt',
+        'billingPackage',
+        'customPrice',
+        'monthlyCutoffOverride',
+        'packageStartDate',
+        'payments'
       ];
 
       let validKinds = ['car', 'motorcycle', 'red_plate', 'tricycle', 'no_plate'];
       let validTypes = ['regular', 'new'];
+      let validPackages = ['daily', 'weekly', 'monthly'];
 
       return hasOnlyAllowedFields(allowedFields) &&
         hasRequiredFields(allowedFields) &&
@@ -120,6 +232,29 @@ service cloud.firestore {
         validStringLength(data.note, 0, 300) &&
         isValidIsoDateString(data.firstSeen) &&
         isValidDateList(data.dates, 2000) &&
+        data.updatedAt is timestamp &&
+        data.billingPackage is string &&
+        data.billingPackage in validPackages &&
+        (data.customPrice == null || isValidMonetaryAmount(data.customPrice)) &&
+        (data.monthlyCutoffOverride == null || isValidCutoffDay(data.monthlyCutoffOverride)) &&
+        isValidIsoDateString(data.packageStartDate) &&
+        isValidPaymentList(data.payments, 1000);
+    }
+
+    function isValidBillingSettings(data, settingId) {
+      let allowedFields = [
+        'id',
+        'monthlyCutoffDay',
+        'rates',
+        'updatedAt'
+      ];
+
+      return hasOnlyAllowedFields(allowedFields) &&
+        hasRequiredFields(allowedFields) &&
+        data.id is string &&
+        data.id == settingId &&
+        isValidCutoffDay(data.monthlyCutoffDay) &&
+        isValidRatesMap(data.rates) &&
         data.updatedAt is timestamp;
     }
 
@@ -127,7 +262,7 @@ service cloud.firestore {
     // Collection Rules
     // ===============================================================
 
-    // User-scoped vehicles collection (only collection used by the app)
+    // User-scoped vehicles collection
     match /users/{userId}/vehicles/{vehicleId} {
       // Only the owning signed-in user may get or list their vehicles
       allow read: if isOwner(userId);
@@ -145,6 +280,28 @@ service cloud.firestore {
 
       // Only the owning signed-in user may delete their vehicle document
       allow delete: if isOwner(userId);
+    }
+
+    // User-scoped billing settings collection (only settingId == 'billing' is permitted)
+    match /users/{userId}/settings/{settingId} {
+      // Only the owning signed-in user may read their billing settings
+      allow read: if isOwner(userId) && settingId == 'billing';
+
+      // Only the owning signed-in user may create valid billing settings
+      allow create: if isOwner(userId) &&
+        settingId == 'billing' &&
+        isValidBillingSettings(request.resource.data, settingId);
+
+      // Only the owning signed-in user may update valid billing settings,
+      // and the document 'id' field must remain immutable
+      allow update: if isOwner(userId) &&
+        settingId == 'billing' &&
+        isValidBillingSettings(request.resource.data, settingId) &&
+        areImmutableFieldsUnchanged(['id']) &&
+        request.resource.data.id == resource.data.id;
+
+      // Only the owning signed-in user may delete their billing settings
+      allow delete: if isOwner(userId) && settingId == 'billing';
     }
 
     // Default deny all other reads and writes across the database

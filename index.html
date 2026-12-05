@@ -27,27 +27,35 @@
       <div class="topbar-actions">
         <div id="cloudSyncControls" class="cloud-sync-controls">
           <button id="btnCloudAuth" class="btn btn-cloud" type="button" title="เข้าสู่ระบบเพื่อซิงก์ข้อมูลข้ามเครื่องผ่าน Firebase">
-            ☁️ ซิงก์คลาวด์ / เข้าสู่ระบบ
+            ☁️ ซิงก์คลาวด์
           </button>
           <div id="cloudUserPill" class="cloud-user-pill" hidden>
             <span id="cloudStatusDot" class="cloud-dot" aria-hidden="true"></span>
             <span id="cloudUserLabel" class="cloud-user-label">-</span>
-            <button id="btnCloudSignOut" class="btn btn-mini" type="button">ออกจากระบบ</button>
+            <button id="btnCloudSignOut" class="btn btn-mini" type="button">ออก</button>
           </div>
         </div>
-        <button id="btnDemo" class="btn btn-ghost" type="button" title="เติมข้อมูลตัวอย่างไว้ลองกดเล่น">
-          ลองใส่ข้อมูลตัวอย่าง
+        <button id="btnToggleTopbarTools" class="btn btn-secondary mobile-menu-btn" type="button" aria-expanded="false" aria-controls="topbarTools">
+          ☰ เมนู
         </button>
-        <button id="btnExportCsv" class="btn btn-secondary" type="button" title="ส่งออกเป็นไฟล์ตารางเปิดใน Excel ได้">
-          ส่งออก Excel (CSV)
-        </button>
-        <button id="btnBackup" class="btn btn-secondary" type="button" title="บันทึกไฟล์สำรองข้อมูลทั้งหมด">
-          สำรองข้อมูล
-        </button>
-        <label class="btn btn-ghost file-btn" title="นำเข้าไฟล์สำรอง (.json)">
-          กู้คืนข้อมูล
-          <input id="inputRestore" type="file" accept="application/json" hidden />
-        </label>
+        <div id="topbarTools" class="topbar-tools">
+          <button id="btnBillingSettings" class="btn btn-secondary" type="button" title="ตั้งค่าราคาตั้งต้นแต่ละแพ็คเกจและวันตัดรอบรายเดือน">
+            ⚙️ ราคา &amp; วันตัดรอบ
+          </button>
+          <button id="btnDemo" class="btn btn-ghost" type="button" title="เติมข้อมูลตัวอย่างไว้ลองกดเล่น">
+            ลองใส่ข้อมูลตัวอย่าง
+          </button>
+          <button id="btnExportCsv" class="btn btn-secondary" type="button" title="ส่งออกเป็นไฟล์ตารางเปิดใน Excel ได้">
+            ส่งออก Excel (CSV)
+          </button>
+          <button id="btnBackup" class="btn btn-secondary" type="button" title="บันทึกไฟล์สำรองข้อมูลทั้งหมด">
+            สำรองข้อมูล
+          </button>
+          <label class="btn btn-ghost file-btn" title="นำเข้าไฟล์สำรอง (.json)">
+            กู้คืนข้อมูล
+            <input id="inputRestore" type="file" accept="application/json" hidden />
+          </label>
+        </div>
       </div>
     </header>
 
@@ -58,6 +66,12 @@
         <button id="btnMergeLocalToCloud" class="btn btn-primary btn-mini" type="button">นำเข้าขึ้นคลาวด์</button>
         <button id="btnDismissMerge" class="btn btn-ghost btn-mini" type="button">ข้าม</button>
       </div>
+    </div>
+
+    <!-- Demo Data Active Banner -->
+    <div id="demoBanner" class="demo-banner" hidden>
+      <span id="demoBannerText">🧪 กำลังแสดงข้อมูลตัวอย่าง — กดย้อนกลับเพื่อลบเฉพาะข้อมูลตัวอย่างออกได้ตลอด</span>
+      <button id="btnClearDemoBanner" class="btn btn-danger btn-mini" type="button">↩️ ล้างข้อมูลตัวอย่าง</button>
     </div>
 
     <!-- Summary Cards -->
@@ -77,6 +91,11 @@
         <strong id="statTotalVehicles" class="stat-value">0</strong>
         <span class="stat-hint" id="statTotalBreakdown">รถยนต์ 0 • มอไซค์ 0 (ประจำ 0)</span>
       </article>
+      <article id="statBillingCard" class="stat-card stat-billing" role="button" tabindex="0" title="คลิกเพื่อดูรายละเอียดคิดเงินและรายรับ">
+        <span class="stat-label">รายรับรอบปัจจุบัน (<span id="statBillingPeriodLabel">-</span>)</span>
+        <strong id="statRevenueCollected" class="stat-value">฿0</strong>
+        <span class="stat-hint" id="statRevenueBreakdown">ค้างชำระ 0 รายการ (฿0)</span>
+      </article>
     </section>
 
     <!-- Quick Check-in Bar -->
@@ -94,19 +113,36 @@
       </div>
 
       <div class="quick-search-row">
+        <div class="search-mode-bar">
+          <span class="search-mode-label">แป้นพิมพ์มือถือ:</span>
+          <div class="input-mode-toggle" role="group" aria-label="สลับรูปแบบแป้นพิมพ์">
+            <button id="btnModeFull" type="button" class="mode-pill active" aria-pressed="true">🔤 ทะเบียนเต็ม</button>
+            <button id="btnModeNumeric" type="button" class="mode-pill" aria-pressed="false">🔢 ตัวเลข (กดไว)</button>
+          </div>
+        </div>
         <div class="search-box">
-          <input
-            id="plateSearchInput"
-            type="text"
-            placeholder="พิมพ์เลขทะเบียน เช่น กข 1234, 9988 หรือ 3 หลัก เช่น 1กข 234, 555..."
-            autocomplete="off"
-          />
-          <button id="btnClearSearch" class="clear-btn" type="button" aria-label="ล้างคำค้นหา" hidden>✕</button>
+          <div class="search-input-wrap">
+            <input
+              id="plateSearchInput"
+              type="text"
+              inputmode="text"
+              enterkeyhint="go"
+              autocapitalize="characters"
+              spellcheck="false"
+              placeholder="พิมพ์เลขทะเบียน เช่น กข 1234, 9988 หรือเลขท้าย 3-4 หลัก..."
+              autocomplete="off"
+            />
+            <button id="btnClearSearch" class="clear-btn" type="button" aria-label="ล้างคำค้นหา" hidden>✕</button>
+          </div>
+          <button id="btnQuickSubmit" class="btn btn-primary quick-go-btn" type="button" aria-label="เช็กหรือเพิ่มทะเบียน" hidden>✓ เช็ก</button>
         </div>
       </div>
 
       <!-- Dynamic Instant Result Banner -->
       <div id="instantResult" class="instant-result" hidden></div>
+
+      <!-- Recent Check-in Bar (persists briefly after quick check-in for 1-tap cash collection) -->
+      <div id="recentCheckinBar" class="recent-checkin-bar" hidden></div>
     </section>
 
     <!-- Tabs: Today List vs Paper Grid -->
@@ -121,7 +157,8 @@
             aria-selected="true"
             aria-controls="viewGrid"
           >
-            ตารางติ๊กแบบกระดาษ (รายเดือน)
+            <span class="tab-label-long">ตารางติ๊กแบบกระดาษ (รายเดือน)</span>
+            <span class="tab-label-short">📋 ตารางเดือน</span>
           </button>
           <button
             id="tabToday"
@@ -131,7 +168,19 @@
             aria-selected="false"
             aria-controls="viewToday"
           >
-            รายการติ๊กเฉพาะวันที่เลือก
+            <span class="tab-label-long">รายการติ๊กเฉพาะวันที่เลือก</span>
+            <span class="tab-label-short">🚗 วันนี้</span>
+          </button>
+          <button
+            id="tabBilling"
+            class="tab-btn"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            aria-controls="viewBilling"
+          >
+            <span class="tab-label-long">💰 คิดเงิน &amp; สรุปรายรับ</span>
+            <span class="tab-label-short">💰 คิดเงิน</span>
           </button>
         </div>
 
@@ -144,6 +193,13 @@
             <button class="kind-filter-btn" type="button" data-kind="tricycle">🛺 สามล้อ</button>
             <button class="kind-filter-btn" type="button" data-kind="no_plate">📝 ไม่มีทะเบียน</button>
           </div>
+
+          <select id="packageFilter" aria-label="กรองแพ็คเกจการจอด">
+            <option value="all">ทุกแพ็คเกจ</option>
+            <option value="monthly">รายเดือน</option>
+            <option value="weekly">รายสัปดาห์</option>
+            <option value="daily">รายวัน</option>
+          </select>
 
           <select id="typeFilter" aria-label="กรองสถานะรถ">
             <option value="all">สถานะทั้งหมด</option>
@@ -183,7 +239,8 @@
 
         <div id="emptyGridState" class="empty-state" hidden>
           <p>ยังไม่มีทะเบียนรถในสมุดเลยครับ</p>
-          <p class="empty-sub">ลองพิมพ์ทะเบียนด้านบนเพื่อเพิ่มรถคันแรก หรือกดปุ่ม "ลองใส่ข้อมูลตัวอย่าง" ด้านบนขวา</p>
+          <p class="empty-sub">ลองพิมพ์ทะเบียนด้านบนเพื่อเพิ่มรถคันแรก หรือกดปุ่มด้านล่างเพื่อลองใช้งานดู</p>
+          <button id="btnEmptyLoadDemo" class="btn btn-secondary empty-demo-btn" type="button">🧪 ลองใส่ข้อมูลตัวอย่าง</button>
         </div>
       </div>
 
@@ -192,6 +249,73 @@
         <div id="todayCardsList" class="today-groups"></div>
         <div id="emptyTodayState" class="empty-state" hidden>
           <p>ไม่พบรายการรถที่ตรงกับตัวกรอง</p>
+        </div>
+      </div>
+
+      <!-- View 3: Billing & Revenue -->
+      <div id="viewBilling" class="view-pane" hidden>
+        <div class="billing-toolbar">
+          <div class="billing-cycle-controls">
+            <button id="btnPrevCycle" class="btn btn-mini" type="button" aria-label="รอบบิลก่อนหน้า">◀ รอบก่อน</button>
+            <span id="billingCycleLabel" class="billing-cycle-pill">-</span>
+            <button id="btnNextCycle" class="btn btn-mini" type="button" aria-label="รอบบิลถัดไป">รอบถัดไป ▶</button>
+            <button id="btnCurrentCycle" class="btn btn-mini" type="button">รอบปัจจุบัน</button>
+          </div>
+
+          <div class="billing-right-controls">
+            <span id="billingCutoffBadge" class="cutoff-badge">ตัดรอบรายเดือนทุกวันที่ 1</span>
+            <select id="paymentStatusFilter" aria-label="กรองสถานะการจ่ายเงิน">
+              <option value="all">สถานะจ่าย: ทั้งหมด</option>
+              <option value="unpaid">เฉพาะค้างชำระ</option>
+              <option value="paid">เฉพาะจ่ายแล้ว</option>
+            </select>
+            <button id="btnOpenSettingsInline" class="btn btn-mini" type="button">⚙️ ตั้งค่าราคา &amp; ตัดรอบ</button>
+            <button id="btnExportBillingCsv" class="btn btn-secondary btn-mini" type="button">ส่งออก CSV ค่าจอด</button>
+          </div>
+        </div>
+
+        <div class="billing-summary-strip">
+          <div class="billing-kpi">
+            <span class="billing-kpi-label">ยอดรวมในรอบนี้</span>
+            <strong id="billingTotalAmount" class="billing-kpi-val">฿0</strong>
+            <span id="billingTotalSub" class="billing-kpi-sub">0 คัน</span>
+          </div>
+          <div class="billing-kpi is-paid">
+            <span class="billing-kpi-label">รับชำระแล้ว</span>
+            <strong id="billingPaidAmount" class="billing-kpi-val">฿0</strong>
+            <span id="billingPaidSub" class="billing-kpi-sub">0 รายการ</span>
+          </div>
+          <div class="billing-kpi is-unpaid">
+            <span class="billing-kpi-label">ค้างชำระ</span>
+            <strong id="billingUnpaidAmount" class="billing-kpi-val">฿0</strong>
+            <span id="billingUnpaidSub" class="billing-kpi-sub">0 รายการ</span>
+          </div>
+          <div class="billing-kpi">
+            <span class="billing-kpi-label">แยกตามแพ็คเกจ (รับแล้ว/รวม)</span>
+            <strong id="billingPackageBreakdown" class="billing-kpi-val is-compact">-</strong>
+            <span id="billingCutoffHint" class="billing-kpi-sub">อ้างอิงตามรอบบิลและวันที่เริ่มแพ็คเกจ</span>
+          </div>
+        </div>
+
+        <div class="table-scroll billing-table-scroll">
+          <table id="billingTable" class="billing-table">
+            <thead>
+              <tr>
+                <th>ทะเบียนรถ</th>
+                <th>แพ็คเกจ</th>
+                <th>รอบบิล / วันจอด</th>
+                <th>ค่าจอด</th>
+                <th>สถานะการจ่าย</th>
+                <th>จัดการ</th>
+              </tr>
+            </thead>
+            <tbody id="billingBody"></tbody>
+          </table>
+        </div>
+
+        <div id="emptyBillingState" class="empty-state" hidden>
+          <p>ไม่พบรายการคิดเงินในรอบนี้</p>
+          <p class="empty-sub">ลองเปลี่ยนตัวกรองด้านบน หรือเปลี่ยนรอบบิลดูครับ</p>
         </div>
       </div>
     </section>
@@ -208,7 +332,7 @@
       <div class="modal-body">
         <label class="field">
           <span>เลขทะเบียนรถ</span>
-          <input id="editPlateInput" type="text" required />
+          <input id="editPlateInput" type="text" maxlength="80" required />
         </label>
 
         <label class="field">
@@ -223,21 +347,60 @@
         </label>
 
         <label class="field">
-          <span>ประเภท</span>
+          <span>ประเภทลูกค้า</span>
           <select id="editTypeInput">
-            <option value="regular">ขาประจำ (จอดบ่อย / รายเดือน)</option>
+            <option value="regular">ขาประจำ</option>
             <option value="new">คันใหม่ / ขาจร</option>
           </select>
         </label>
 
+        <div class="modal-section-box">
+          <div class="modal-section-title">💰 แพ็คเกจและการคิดเงิน</div>
+
+          <div class="field-row-2">
+            <label class="field">
+              <span>แพ็คเกจการจอด</span>
+              <select id="editPackageInput">
+                <option value="monthly">รายเดือน</option>
+                <option value="weekly">รายสัปดาห์ (7 วัน)</option>
+                <option value="daily">รายวัน</option>
+              </select>
+            </label>
+
+            <label class="field">
+              <span>ราคาเฉพาะคัน (บาท)</span>
+              <input id="editCustomPriceInput" type="number" min="0" max="1000000" step="1" placeholder="ใช้ราคาตั้งต้น" />
+            </label>
+          </div>
+
+          <div class="field-row-2">
+            <label class="field">
+              <span>วันที่เริ่มแพ็คเกจ</span>
+              <input id="editPackageStartInput" type="date" />
+            </label>
+
+            <label class="field" id="editCutoffOverrideWrap">
+              <span>วันตัดรอบรายเดือน (เฉพาะคัน)</span>
+              <select id="editCutoffOverrideInput"></select>
+            </label>
+          </div>
+
+          <div id="modalBillingSummary" class="modal-billing-summary"></div>
+        </div>
+
         <label class="field">
           <span>หมายเหตุ (เช่น ชื่อเจ้าของ, สีรถ, ยี่ห้อ, ห้อง/ร้าน)</span>
-          <input id="editNoteInput" type="text" placeholder="เช่น กระบะขาว คุณสมชาย" />
+          <input id="editNoteInput" type="text" maxlength="300" placeholder="เช่น กระบะขาว คุณสมชาย" />
         </label>
 
         <div class="history-box">
           <div class="history-title">ประวัติวันจอด (<span id="modalHistoryCount">0</span> วัน)</div>
           <div id="modalHistoryList" class="history-chips"></div>
+        </div>
+
+        <div class="history-box">
+          <div class="history-title">ประวัติการรับเงิน (<span id="modalPaymentCount">0</span> รายการ)</div>
+          <div id="modalPaymentList" class="payment-history-list"></div>
         </div>
       </div>
 
@@ -259,38 +422,154 @@
         <button id="btnCloseAuthModal" type="button" class="icon-close" aria-label="ปิดหน้าต่าง">✕</button>
       </div>
 
-      <p class="auth-desc">
-        เข้าสู่ระบบด้วยบัญชีเดียวกันบนคอมหรือมือถือเครื่องอื่น ข้อมูลทะเบียนรถและการติ๊กรายวันจะเชื่อมกันทันทีอัตโนมัติ
-      </p>
+      <div class="modal-body">
+        <p class="auth-desc">
+          เข้าสู่ระบบด้วยบัญชีเดียวกันบนคอมหรือมือถือเครื่องอื่น ข้อมูลทะเบียนรถและการติ๊กรายวันจะเชื่อมกันทันทีอัตโนมัติ
+        </p>
 
-      <button id="btnGoogleSignIn" type="button" class="btn btn-google">
-        เข้าสู่ระบบด้วย Google
-      </button>
+        <button id="btnGoogleSignIn" type="button" class="btn btn-google">
+          เข้าสู่ระบบด้วย Google
+        </button>
 
-      <div class="auth-divider"><span>หรือใช้อีเมลและรหัสผ่าน</span></div>
+        <div class="auth-divider"><span>หรือใช้อีเมลและรหัสผ่าน</span></div>
 
-      <form id="emailAuthForm" class="auth-form">
-        <div class="auth-mode-tabs" role="tablist">
-          <button id="authModeLogin" type="button" class="tab-btn active">เข้าสู่ระบบ</button>
-          <button id="authModeRegister" type="button" class="tab-btn">สมัครบัญชีใหม่</button>
+        <form id="emailAuthForm" class="auth-form">
+          <div class="auth-mode-tabs" role="tablist">
+            <button id="authModeLogin" type="button" class="tab-btn active">เข้าสู่ระบบ</button>
+            <button id="authModeRegister" type="button" class="tab-btn">สมัครบัญชีใหม่</button>
+          </div>
+
+          <label class="field">
+            <span>อีเมล</span>
+            <input id="authEmailInput" type="email" required placeholder="name@example.com" autocomplete="email" />
+          </label>
+
+          <label class="field">
+            <span>รหัสผ่าน (อย่างน้อย 6 ตัวอักษร)</span>
+            <input id="authPasswordInput" type="password" required minlength="6" placeholder="••••••" autocomplete="current-password" />
+          </label>
+
+          <div id="authErrorMsg" class="auth-error" hidden></div>
+
+          <button id="btnEmailAuthSubmit" type="submit" class="btn btn-primary">
+            เข้าสู่ระบบด้วยอีเมล
+          </button>
+        </form>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Billing Settings Modal -->
+  <dialog id="settingsModal" class="modal modal-wide">
+    <form id="settingsModalForm" method="dialog" class="modal-card">
+      <div class="modal-header">
+        <h3>⚙️ ตั้งค่าราคาตั้งต้น &amp; วันตัดรอบรายเดือน</h3>
+        <button id="btnCloseSettingsModal" type="button" class="icon-close" aria-label="ปิดหน้าต่าง">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="settings-cutoff-box">
+          <label class="field">
+            <span>ตัดรอบรายเดือนทุก ๆ วันที่เท่าไร ของเดือน (ใช้เป็นค่ากลางของระบบ)</span>
+            <div class="cutoff-input-row">
+              <select id="settingCutoffDaySelect"></select>
+              <div class="cutoff-presets">
+                <button type="button" class="btn btn-mini cutoff-preset-btn" data-day="1">วันที่ 1</button>
+                <button type="button" class="btn btn-mini cutoff-preset-btn" data-day="15">วันที่ 15</button>
+                <button type="button" class="btn btn-mini cutoff-preset-btn" data-day="25">วันที่ 25</button>
+                <button type="button" class="btn btn-mini cutoff-preset-btn" data-day="31">สิ้นเดือน (31)</button>
+              </div>
+            </div>
+          </label>
+          <p id="settingCutoffPreview" class="cutoff-preview">-</p>
         </div>
 
-        <label class="field">
-          <span>อีเมล</span>
-          <input id="authEmailInput" type="email" required placeholder="name@example.com" autocomplete="email" />
-        </label>
+        <div class="settings-rates-section">
+          <div class="settings-rates-header">
+            <span>ราคาตั้งต้นแต่ละแพ็คเกจ (บาท) — แยกตามชนิดรถ</span>
+            <button id="btnResetDefaultRates" type="button" class="btn btn-ghost btn-mini">คืนค่าแนะนำ</button>
+          </div>
+          <div class="table-scroll rates-table-scroll">
+            <table class="rates-table">
+              <thead>
+                <tr>
+                  <th>ชนิดรถ</th>
+                  <th>รายวัน (บาท/วัน)</th>
+                  <th>รายสัปดาห์ (บาท/7 วัน)</th>
+                  <th>รายเดือน (บาท/รอบ)</th>
+                </tr>
+              </thead>
+              <tbody id="settingsRatesBody"></tbody>
+            </table>
+          </div>
+          <p class="settings-note">* แต่ละคันสามารถตั้ง "ราคาเฉพาะคัน" และ "วันตัดรอบเฉพาะคัน" แยกเพิ่มเติมได้ในหน้าแก้ไขรถ</p>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <span></span>
+        <div class="modal-footer-right">
+          <button id="btnCancelSettingsModal" type="button" class="btn btn-ghost">ยกเลิก</button>
+          <button type="submit" class="btn btn-primary">บันทึกการตั้งค่า</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Quick Payment Modal -->
+  <dialog id="paymentModal" class="modal">
+    <form id="paymentModalForm" method="dialog" class="modal-card">
+      <div class="modal-header">
+        <h3>💰 บันทึกรับเงิน: <span id="payModalPlate">-</span></h3>
+        <button id="btnClosePayModal" type="button" class="icon-close" aria-label="ปิดหน้าต่าง">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <div id="payModalMeta" class="pay-modal-meta">-</div>
 
         <label class="field">
-          <span>รหัสผ่าน (อย่างน้อย 6 ตัวอักษร)</span>
-          <input id="authPasswordInput" type="password" required minlength="6" placeholder="••••••" autocomplete="current-password" />
+          <span>ยอดเงินที่รับจริง (บาท)</span>
+          <input id="payAmountInput" type="number" inputmode="numeric" min="0" max="1000000" step="1" required />
         </label>
 
-        <div id="authErrorMsg" class="auth-error" hidden></div>
+        <div class="field">
+          <span>ช่องทาง / หมายเหตุการจ่าย</span>
+          <div class="pay-method-chips">
+            <button type="button" class="btn btn-mini pay-method-chip active" data-method="เงินสด">💵 เงินสด</button>
+            <button type="button" class="btn btn-mini pay-method-chip" data-method="โอนเงิน">📱 โอนเงิน</button>
+            <button type="button" class="btn btn-mini pay-method-chip" data-method="ฟรี/ยกเว้น">🎁 ฟรี/ยกเว้น</button>
+          </div>
+          <input id="payNoteInput" type="text" maxlength="120" placeholder="เช่น เงินสด, โอนพร้อมเพย์, ส่วนลด..." />
+        </div>
+      </div>
 
-        <button id="btnEmailAuthSubmit" type="submit" class="btn btn-primary">
-          เข้าสู่ระบบด้วยอีเมล
-        </button>
-      </form>
+      <div class="modal-footer">
+        <span></span>
+        <div class="modal-footer-right">
+          <button id="btnCancelPayModal" type="button" class="btn btn-ghost">ยกเลิก</button>
+          <button id="btnConfirmPayModal" type="submit" class="btn btn-success">✓ ยืนยันรับเงิน</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Confirmation Modal -->
+  <dialog id="confirmModal" class="modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="confirmModalTitle">ยืนยันการทำรายการ</h3>
+        <button id="btnCloseConfirmModal" type="button" class="icon-close" aria-label="ปิดหน้าต่าง">✕</button>
+      </div>
+      <div class="modal-body">
+        <p id="confirmModalMessage" class="confirm-message">-</p>
+      </div>
+      <div class="modal-footer">
+        <span></span>
+        <div class="modal-footer-right">
+          <button id="btnCancelConfirmModal" type="button" class="btn btn-ghost">ยกเลิก</button>
+          <button id="btnOkConfirmModal" type="button" class="btn btn-danger">ยืนยัน</button>
+        </div>
+      </div>
     </div>
   </dialog>
 

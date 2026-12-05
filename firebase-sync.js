@@ -47,6 +47,10 @@ try {
 }
 
 let unsubscribeVehicles = null;
+let unsubscribeBillingSettings = null;
+
+const VALID_KINDS = ["car", "motorcycle", "red_plate", "tricycle", "no_plate"];
+const VALID_PACKAGES = ["daily", "weekly", "monthly"];
 
 function todayFallbackISO() {
   const now = new Date();
@@ -56,31 +60,126 @@ function todayFallbackISO() {
   return `${y}-${m}-${d}`;
 }
 
+function isIsoDate(val) {
+  return typeof val === "string" && /^\d{4}-\d{2}-\d{2}$/.test(val);
+}
+
+function sanitizeNumber(val, fallback, max = 1000000) {
+  const num = Number(val);
+  if (!Number.isFinite(num) || num < 0) return fallback;
+  return Math.min(num, max);
+}
+
+function sanitizePaymentEntry(p) {
+  if (!p || typeof p !== "object") return null;
+  const periodKey = String(p.periodKey || "").trim().slice(0, 60);
+  if (!periodKey) return null;
+  const packageType = VALID_PACKAGES.includes(p.packageType) ? p.packageType : "daily";
+  const fallbackDate = todayFallbackISO();
+  return {
+    periodKey,
+    packageType,
+    periodStart: isIsoDate(p.periodStart) ? p.periodStart : fallbackDate,
+    periodEnd: isIsoDate(p.periodEnd) ? p.periodEnd : fallbackDate,
+    amount: sanitizeNumber(p.amount, 0),
+    paidAt: isIsoDate(p.paidAt) ? p.paidAt : fallbackDate,
+    note: String(p.note || "").trim().slice(0, 120),
+  };
+}
+
 function toFirestoreVehiclePayload(v) {
   const plate = String(v.plate || "").trim().slice(0, 80);
-  const plateNorm = (v.plateNorm || plate.replace(/\s+/g, "").toLowerCase()).trim().slice(0, 80);
+  const plateNorm = (v.plateNorm || plate.replace(/[\s\-·.]+/g, "").toLowerCase()).trim().slice(0, 80);
   const validDates = Array.isArray(v.dates)
-    ? [...new Set(v.dates.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort().slice(0, 2000)
+    ? [...new Set(v.dates.filter((d) => isIsoDate(d)))].sort().slice(0, 2000)
+    : [];
+  const firstSeen = isIsoDate(v.firstSeen) ? v.firstSeen : todayFallbackISO();
+  const packageStartDate = isIsoDate(v.packageStartDate) ? v.packageStartDate : firstSeen;
+  const billingPackage = VALID_PACKAGES.includes(v.billingPackage)
+    ? v.billingPackage
+    : v.type === "regular"
+      ? "monthly"
+      : "daily";
+
+  const customPrice =
+    v.customPrice !== null && v.customPrice !== undefined && v.customPrice !== ""
+      ? sanitizeNumber(v.customPrice, 0)
+      : null;
+
+  const parsedCutoff = Number.parseInt(v.monthlyCutoffOverride, 10);
+  const monthlyCutoffOverride =
+    Number.isInteger(parsedCutoff) && parsedCutoff >= 1 && parsedCutoff <= 31
+      ? parsedCutoff
+      : null;
+
+  const payments = Array.isArray(v.payments)
+    ? v.payments.map(sanitizePaymentEntry).filter(Boolean).slice(0, 1000)
     : [];
 
   return {
     id: String(v.id).slice(0, 100),
     plate,
     plateNorm: plateNorm || plate.toLowerCase(),
-    vehicleKind: v.vehicleKind,
+    vehicleKind: VALID_KINDS.includes(v.vehicleKind) ? v.vehicleKind : "car",
     type: v.type === "regular" ? "regular" : "new",
     note: String(v.note || "").trim().slice(0, 300),
-    firstSeen: /^\d{4}-\d{2}-\d{2}$/.test(v.firstSeen) ? v.firstSeen : todayFallbackISO(),
+    firstSeen,
     dates: validDates,
+    billingPackage,
+    customPrice,
+    monthlyCutoffOverride,
+    packageStartDate,
+    payments,
     updatedAt: serverTimestamp(),
   };
 }
 
-export function initCloudSync({ onAuthChange, onVehiclesSnapshot, onSyncError }) {
+function toFirestoreBillingSettingsPayload(settings) {
+  const cutoffRaw = Number.parseInt(settings?.monthlyCutoffDay, 10);
+  const monthlyCutoffDay =
+    Number.isInteger(cutoffRaw) && cutoffRaw >= 1 && cutoffRaw <= 31 ? cutoffRaw : 1;
+
+  const defaultRates = {
+    car: { daily: 50, weekly: 300, monthly: 1000 },
+    motorcycle: { daily: 20, weekly: 100, monthly: 350 },
+    red_plate: { daily: 50, weekly: 300, monthly: 1000 },
+    tricycle: { daily: 30, weekly: 150, monthly: 500 },
+    no_plate: { daily: 20, weekly: 100, monthly: 350 },
+  };
+
+  const rates = {};
+  VALID_KINDS.forEach((kind) => {
+    const src = settings?.rates?.[kind] || {};
+    const def = defaultRates[kind];
+    rates[kind] = {
+      daily: sanitizeNumber(src.daily, def.daily),
+      weekly: sanitizeNumber(src.weekly, def.weekly),
+      monthly: sanitizeNumber(src.monthly, def.monthly),
+    };
+  });
+
+  return {
+    id: "billing",
+    monthlyCutoffDay,
+    rates,
+    updatedAt: serverTimestamp(),
+  };
+}
+
+export function initCloudSync({
+  onAuthChange,
+  onVehiclesSnapshot,
+  onBillingSettingsSnapshot,
+  onSyncError,
+}) {
   onAuthStateChanged(auth, (user) => {
     if (unsubscribeVehicles) {
       unsubscribeVehicles();
       unsubscribeVehicles = null;
+    }
+    if (unsubscribeBillingSettings) {
+      unsubscribeBillingSettings();
+      unsubscribeBillingSettings = null;
     }
 
     onAuthChange(user || null);
@@ -104,6 +203,24 @@ export function initCloudSync({ onAuthChange, onVehiclesSnapshot, onSyncError })
       },
       (err) => {
         console.error("Firestore snapshot error:", err);
+        if (onSyncError) onSyncError(err);
+      }
+    );
+
+    const billingSettingsRef = doc(db, "users", user.uid, "settings", "billing");
+    unsubscribeBillingSettings = onSnapshot(
+      billingSettingsRef,
+      { includeMetadataChanges: true },
+      (docSnap) => {
+        if (onBillingSettingsSnapshot) {
+          onBillingSettingsSnapshot(docSnap.exists() ? docSnap.data() : null, {
+            fromCache: docSnap.metadata.fromCache,
+            hasPendingWrites: docSnap.metadata.hasPendingWrites,
+          });
+        }
+      },
+      (err) => {
+        console.error("Firestore settings snapshot error:", err);
         if (onSyncError) onSyncError(err);
       }
     );
@@ -151,4 +268,23 @@ export async function saveVehiclesBatchToCloud(uid, vehicles) {
 export async function deleteVehicleFromCloud(uid, vehicleId) {
   const ref = doc(db, "users", uid, "vehicles", String(vehicleId));
   await deleteDoc(ref);
+}
+
+export async function deleteVehiclesBatchFromCloud(uid, vehicleIds) {
+  if (!vehicleIds || vehicleIds.length === 0) return;
+  const CHUNK = 450;
+  for (let i = 0; i < vehicleIds.length; i += CHUNK) {
+    const batch = writeBatch(db);
+    vehicleIds.slice(i, i + CHUNK).forEach((id) => {
+      const ref = doc(db, "users", uid, "vehicles", String(id));
+      batch.delete(ref);
+    });
+    await batch.commit();
+  }
+}
+
+export async function saveBillingSettingsToCloud(uid, settings) {
+  const payload = toFirestoreBillingSettingsPayload(settings);
+  const ref = doc(db, "users", uid, "settings", "billing");
+  await setDoc(ref, payload);
 }
