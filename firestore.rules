@@ -1,0 +1,155 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structures:
+//
+// Collection: /users/{userId}/vehicles/{vehicleId}
+// Document ID: vehicleId (string, 1..100 chars, matches data.id)
+// Access: Strictly private to the authenticated owner (request.auth.uid == userId).
+//         Email verification is not required (supports Email/Password & Google Sign-In).
+// Fields:
+//   - id: string (required, immutable, must equal vehicleId, length 1..100)
+//   - plate: string (required, non-empty after trim, length <= 80)
+//   - plateNorm: string (required, non-empty, length 1..80)
+//   - vehicleKind: string (required, enum: 'car' | 'motorcycle' | 'red_plate' | 'tricycle' | 'no_plate')
+//   - type: string (required, enum: 'regular' | 'new')
+//   - note: string (required, length 0..300)
+//   - firstSeen: string (required, YYYY-MM-DD, length == 10)
+//   - dates: list of YYYY-MM-DD strings (required, size <= 2000)
+//   - updatedAt: timestamp (required, e.g., serverTimestamp())
+//
+// All other collections and document paths are denied by default.
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the user is authenticated (Email/Password or Google Sign-In)
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user owns the user-scoped path
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Validate that all required fields exist on the document
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate that the document contains only the allowed fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate string type and length bounds
+    function validStringLength(value, minLen, maxLen) {
+      return value is string &&
+        value.size() >= minLen &&
+        value.size() <= maxLen;
+    }
+
+    // Validate a YYYY-MM-DD date string format (10 chars)
+    function isValidIsoDateString(value) {
+      return value is string &&
+        value.size() == 10 &&
+        value.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    // Validate that a list enforces size limits and basic element sanity
+    function isValidDateList(datesList, maxSize) {
+      return datesList is list &&
+        datesList.size() <= maxSize &&
+        (
+          datesList.size() == 0 ||
+          (
+            isValidIsoDateString(datesList[0]) &&
+            isValidIsoDateString(datesList[datesList.size() - 1])
+          )
+        );
+    }
+
+    // Validate that immutable fields have not changed on update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update)
+    // ===============================================================
+
+    function isValidVehicle(data, vehicleId) {
+      let allowedFields = [
+        'id',
+        'plate',
+        'plateNorm',
+        'vehicleKind',
+        'type',
+        'note',
+        'firstSeen',
+        'dates',
+        'updatedAt'
+      ];
+
+      let validKinds = ['car', 'motorcycle', 'red_plate', 'tricycle', 'no_plate'];
+      let validTypes = ['regular', 'new'];
+
+      return hasOnlyAllowedFields(allowedFields) &&
+        hasRequiredFields(allowedFields) &&
+        validStringLength(data.id, 1, 100) &&
+        data.id == vehicleId &&
+        data.plate is string &&
+        data.plate.trim().size() > 0 &&
+        data.plate.size() <= 80 &&
+        validStringLength(data.plateNorm, 1, 80) &&
+        data.plateNorm.trim().size() > 0 &&
+        data.vehicleKind is string &&
+        data.vehicleKind in validKinds &&
+        data.type is string &&
+        data.type in validTypes &&
+        validStringLength(data.note, 0, 300) &&
+        isValidIsoDateString(data.firstSeen) &&
+        isValidDateList(data.dates, 2000) &&
+        data.updatedAt is timestamp;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // User-scoped vehicles collection (only collection used by the app)
+    match /users/{userId}/vehicles/{vehicleId} {
+      // Only the owning signed-in user may get or list their vehicles
+      allow read: if isOwner(userId);
+
+      // Only the owning signed-in user may create a valid vehicle document
+      allow create: if isOwner(userId) &&
+        isValidVehicle(request.resource.data, vehicleId);
+
+      // Only the owning signed-in user may update a valid vehicle document,
+      // and the document 'id' field must remain immutable
+      allow update: if isOwner(userId) &&
+        isValidVehicle(request.resource.data, vehicleId) &&
+        areImmutableFieldsUnchanged(['id']) &&
+        request.resource.data.id == resource.data.id;
+
+      // Only the owning signed-in user may delete their vehicle document
+      allow delete: if isOwner(userId);
+    }
+
+    // Default deny all other reads and writes across the database
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

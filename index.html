@@ -20,11 +20,21 @@
         <div class="brand-badge" aria-hidden="true">P</div>
         <div>
           <h1>สมุดเช็กที่จอดรถ</h1>
-          <p class="subtitle">อัปเกรดจากกระดาษตีตาราง — จดทะเบียน ติ๊กรายวัน รู้ทันทีคันไหนคันใหม่</p>
+          <p class="subtitle">อัปเกรดจากกระดาษตีตาราง — แยกรถยนต์/มอไซค์ จดทะเบียน ติ๊กรายวัน รู้ทันทีคันไหนคันใหม่</p>
         </div>
       </div>
 
       <div class="topbar-actions">
+        <div id="cloudSyncControls" class="cloud-sync-controls">
+          <button id="btnCloudAuth" class="btn btn-cloud" type="button" title="เข้าสู่ระบบเพื่อซิงก์ข้อมูลข้ามเครื่องผ่าน Firebase">
+            ☁️ ซิงก์คลาวด์ / เข้าสู่ระบบ
+          </button>
+          <div id="cloudUserPill" class="cloud-user-pill" hidden>
+            <span id="cloudStatusDot" class="cloud-dot" aria-hidden="true"></span>
+            <span id="cloudUserLabel" class="cloud-user-label">-</span>
+            <button id="btnCloudSignOut" class="btn btn-mini" type="button">ออกจากระบบ</button>
+          </div>
+        </div>
         <button id="btnDemo" class="btn btn-ghost" type="button" title="เติมข้อมูลตัวอย่างไว้ลองกดเล่น">
           ลองใส่ข้อมูลตัวอย่าง
         </button>
@@ -41,22 +51,31 @@
       </div>
     </header>
 
+    <!-- Local-to-Cloud Merge Banner -->
+    <div id="localMergeBanner" class="merge-banner" hidden>
+      <span id="localMergeText">พบข้อมูลในเครื่องนี้ที่ยังไม่อยู่บนคลาวด์</span>
+      <div class="merge-banner-actions">
+        <button id="btnMergeLocalToCloud" class="btn btn-primary btn-mini" type="button">นำเข้าขึ้นคลาวด์</button>
+        <button id="btnDismissMerge" class="btn btn-ghost btn-mini" type="button">ข้าม</button>
+      </div>
+    </div>
+
     <!-- Summary Cards -->
     <section class="stats-grid" aria-label="สรุปยอดวันนี้">
       <article class="stat-card stat-primary">
         <span class="stat-label">มาจอดวันนี้ (<span id="todayLabel">-</span>)</span>
         <strong id="statTodayCount" class="stat-value">0</strong>
-        <span class="stat-hint">คันที่ติ๊กแล้วในวันนี้</span>
+        <span class="stat-hint" id="statTodayBreakdown">รถยนต์ 0 • มอไซค์ 0</span>
       </article>
       <article class="stat-card stat-new">
         <span class="stat-label">คันใหม่วันนี้</span>
         <strong id="statNewTodayCount" class="stat-value">0</strong>
-        <span class="stat-hint">รถที่เพิ่งบันทึกเข้าครั้งแรกวันนี้</span>
+        <span class="stat-hint" id="statNewBreakdown">รถยนต์ 0 • มอไซค์ 0</span>
       </article>
       <article class="stat-card">
         <span class="stat-label">ทะเบียนในสมุดทั้งหมด</span>
         <strong id="statTotalVehicles" class="stat-value">0</strong>
-        <span class="stat-hint">แยกเป็นขาประจำ <span id="statRegularCount">0</span> คัน</span>
+        <span class="stat-hint" id="statTotalBreakdown">รถยนต์ 0 • มอไซค์ 0 (ประจำ 0)</span>
       </article>
     </section>
 
@@ -65,7 +84,7 @@
       <div class="panel-header">
         <div>
           <h2>เช็กทะเบียนรถเข้าจอด (หน้างาน)</h2>
-          <p>พิมพ์เลขทะเบียน (เช่น <code>1234</code> หรือ <code>กข 1234</code>) ระบบจะบอกทันทีว่าเคยมาแล้วหรือเป็นคันใหม่</p>
+          <p>พิมพ์เลขทะเบียน (เช่น <code>1234</code>, <code>กข 1234</code> หรือ <code>123</code> มอไซค์อัตโนมัติ) แล้วกด <code>Enter</code> เพื่อบันทึกและติ๊กทันที</p>
         </div>
         <div class="date-picker-wrap">
           <label for="activeDateInput">วันที่กำลังเช็ก:</label>
@@ -79,7 +98,7 @@
           <input
             id="plateSearchInput"
             type="text"
-            placeholder="พิมพ์เลขทะเบียนรถ เช่น กข 1234, 9988, บษ 55..."
+            placeholder="พิมพ์เลขทะเบียน เช่น กข 1234, 9988 หรือ 3 หลัก เช่น 1กข 234, 555..."
             autocomplete="off"
           />
           <button id="btnClearSearch" class="clear-btn" type="button" aria-label="ล้างคำค้นหา" hidden>✕</button>
@@ -117,8 +136,17 @@
         </div>
 
         <div class="filter-controls">
-          <select id="typeFilter" aria-label="กรองประเภทรถ">
-            <option value="all">รถทุกคัน</option>
+          <div class="kind-filter-group" role="group" aria-label="แยกประเภทยานพาหนะ">
+            <button class="kind-filter-btn active" type="button" data-kind="all">ทั้งหมด</button>
+            <button class="kind-filter-btn" type="button" data-kind="car">🚗 รถยนต์</button>
+            <button class="kind-filter-btn" type="button" data-kind="motorcycle">🏍️ มอไซค์</button>
+            <button class="kind-filter-btn" type="button" data-kind="red_plate">🔴 ป้ายแดง</button>
+            <button class="kind-filter-btn" type="button" data-kind="tricycle">🛺 สามล้อ</button>
+            <button class="kind-filter-btn" type="button" data-kind="no_plate">📝 ไม่มีทะเบียน</button>
+          </div>
+
+          <select id="typeFilter" aria-label="กรองสถานะรถ">
+            <option value="all">สถานะทั้งหมด</option>
             <option value="regular">เฉพาะขาประจำ</option>
             <option value="new">เฉพาะคันใหม่ / ขาจร</option>
             <option value="checked-active">เฉพาะที่มาวันที่เลือก</option>
@@ -137,7 +165,12 @@
         <div class="grid-legend">
           <span><span class="legend-dot checked">✓</span> กดที่ช่องเพื่อติ๊ก / ยกเลิก</span>
           <span><span class="legend-dot today"></span> คอลัมน์สีฟ้า = วันที่กำลังเลือกเช็ก</span>
-          <span><span class="badge badge-new">ใหม่</span> เพิ่งมาครั้งแรกไม่เกิน 7 วัน หรือตั้งเป็นขาจร</span>
+          <span><span class="badge badge-car">🚗 รถยนต์</span></span>
+          <span><span class="badge badge-moto">🏍️ มอไซค์</span> (3 หลักอัตโนมัติ)</span>
+          <span><span class="badge badge-red-plate">🔴 ป้ายแดง</span></span>
+          <span><span class="badge badge-tricycle">🛺 สามล้อ</span></span>
+          <span><span class="badge badge-no-plate">📝 ไม่มีทะเบียน</span></span>
+          <span><span class="badge badge-new">ใหม่</span> คันใหม่ / ขาจร</span>
           <span><span class="badge badge-regular">ประจำ</span> รถลูกค้าประจำ</span>
         </div>
 
@@ -156,7 +189,7 @@
 
       <!-- View 2: Card / List for Selected Date -->
       <div id="viewToday" class="view-pane" hidden>
-        <div id="todayCardsList" class="today-cards"></div>
+        <div id="todayCardsList" class="today-groups"></div>
         <div id="emptyTodayState" class="empty-state" hidden>
           <p>ไม่พบรายการรถที่ตรงกับตัวกรอง</p>
         </div>
@@ -176,6 +209,17 @@
         <label class="field">
           <span>เลขทะเบียนรถ</span>
           <input id="editPlateInput" type="text" required />
+        </label>
+
+        <label class="field">
+          <span>ชนิดรถ</span>
+          <select id="editKindInput">
+            <option value="car">🚗 รถยนต์</option>
+            <option value="motorcycle">🏍️ มอไซค์</option>
+            <option value="red_plate">🔴 ป้ายแดง</option>
+            <option value="tricycle">🛺 สามล้อ</option>
+            <option value="no_plate">📝 ไม่มีทะเบียน</option>
+          </select>
         </label>
 
         <label class="field">
@@ -205,6 +249,49 @@
         </div>
       </div>
     </form>
+  </dialog>
+
+  <!-- Cloud Auth Modal -->
+  <dialog id="authModal" class="modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>☁️ ซิงก์ข้อมูลข้ามเครื่อง (Firebase)</h3>
+        <button id="btnCloseAuthModal" type="button" class="icon-close" aria-label="ปิดหน้าต่าง">✕</button>
+      </div>
+
+      <p class="auth-desc">
+        เข้าสู่ระบบด้วยบัญชีเดียวกันบนคอมหรือมือถือเครื่องอื่น ข้อมูลทะเบียนรถและการติ๊กรายวันจะเชื่อมกันทันทีอัตโนมัติ
+      </p>
+
+      <button id="btnGoogleSignIn" type="button" class="btn btn-google">
+        เข้าสู่ระบบด้วย Google
+      </button>
+
+      <div class="auth-divider"><span>หรือใช้อีเมลและรหัสผ่าน</span></div>
+
+      <form id="emailAuthForm" class="auth-form">
+        <div class="auth-mode-tabs" role="tablist">
+          <button id="authModeLogin" type="button" class="tab-btn active">เข้าสู่ระบบ</button>
+          <button id="authModeRegister" type="button" class="tab-btn">สมัครบัญชีใหม่</button>
+        </div>
+
+        <label class="field">
+          <span>อีเมล</span>
+          <input id="authEmailInput" type="email" required placeholder="name@example.com" autocomplete="email" />
+        </label>
+
+        <label class="field">
+          <span>รหัสผ่าน (อย่างน้อย 6 ตัวอักษร)</span>
+          <input id="authPasswordInput" type="password" required minlength="6" placeholder="••••••" autocomplete="current-password" />
+        </label>
+
+        <div id="authErrorMsg" class="auth-error" hidden></div>
+
+        <button id="btnEmailAuthSubmit" type="submit" class="btn btn-primary">
+          เข้าสู่ระบบด้วยอีเมล
+        </button>
+      </form>
+    </div>
   </dialog>
 
   <!-- Toast notification -->
