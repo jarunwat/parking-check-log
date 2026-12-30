@@ -370,6 +370,12 @@ const els = {
   btnCloseConfirmModal: document.getElementById("btnCloseConfirmModal"),
   btnCancelConfirmModal: document.getElementById("btnCancelConfirmModal"),
   btnOkConfirmModal: document.getElementById("btnOkConfirmModal"),
+  importModeModal: document.getElementById("importModeModal"),
+  importModeMessage: document.getElementById("importModeMessage"),
+  btnCloseImportModeModal: document.getElementById("btnCloseImportModeModal"),
+  btnCancelImportMode: document.getElementById("btnCancelImportMode"),
+  btnImportMerge: document.getElementById("btnImportMerge"),
+  btnImportReplace: document.getElementById("btnImportReplace"),
   toast: document.getElementById("toast"),
 };
 
@@ -923,6 +929,30 @@ function resolveConfirm(result) {
     const fn = confirmResolver;
     confirmResolver = null;
     fn(Boolean(result));
+  }
+}
+
+let importModeResolver = null;
+
+function askImportMode({ message = "", newCount = 0 } = {}) {
+  return new Promise((resolve) => {
+    importModeResolver = resolve;
+    els.importModeMessage.textContent = message;
+    els.btnImportMerge.disabled = newCount === 0;
+    els.btnImportMerge.textContent =
+      newCount > 0 ? `ผสานเพิ่มเฉพาะคันใหม่ (+${newCount})` : "ผสานเพิ่ม (ไม่มีคันใหม่)";
+    els.importModeModal.showModal();
+  });
+}
+
+function resolveImportMode(mode) {
+  if (els.importModeModal.open) {
+    els.importModeModal.close();
+  }
+  if (importModeResolver) {
+    const fn = importModeResolver;
+    importModeResolver = null;
+    fn(mode || null);
   }
 }
 
@@ -2782,13 +2812,36 @@ function restoreJson(file) {
         throw new Error("Invalid backup format");
       }
       const nextVehicles = parsed.vehicles.map(normalizeVehicleRecord);
-      const ok = await askConfirm({
-        title: "ยืนยันการกู้คืนข้อมูล",
-        message: `ไฟล์สำรองมีรถ ${nextVehicles.length} คัน — ต้องการนำเข้าแทนที่ข้อมูลทั้งหมดในสมุดปัจจุบัน (${state.vehicles.length} คัน) ใช่ไหม?`,
-        confirmText: "กู้คืนและแทนที่ข้อมูล",
-        danger: true,
+      const existingPlateSet = new Set(state.vehicles.map((v) => v.plateNorm));
+      const newVehicles = nextVehicles.filter((v) => !existingPlateSet.has(v.plateNorm));
+      const dupCount = nextVehicles.length - newVehicles.length;
+
+      const mode = await askImportMode({
+        message: `ไฟล์มีรถทั้งหมด ${nextVehicles.length} คัน (คันใหม่ ${newVehicles.length} คัน, ซ้ำกับที่มีอยู่ ${dupCount} คัน) — ปัจจุบันในสมุดมี ${state.vehicles.length} คัน\nเลือกวิธีนำเข้าที่ต้องการ:`,
+        newCount: newVehicles.length,
       });
-      if (!ok) return;
+      if (!mode) return;
+
+      if (mode === "merge") {
+        if (newVehicles.length === 0) {
+          showToast("ไม่มีรถคันใหม่ให้ผสานเพิ่ม");
+          return;
+        }
+        const existingIdSet = new Set(state.vehicles.map((v) => v.id));
+        const toAdd = newVehicles.map((v) => {
+          const id = existingIdSet.has(v.id) ? makeId() : v.id;
+          existingIdSet.add(id);
+          return { ...v, id };
+        });
+        state.vehicles = [...state.vehicles, ...toAdd];
+        syncVehiclesBatch(toAdd);
+        renderAll();
+        showToast(
+          `ผสานข้อมูลสำเร็จ เพิ่มรถใหม่ ${toAdd.length} คัน` +
+            (dupCount > 0 ? ` (ข้ามที่ซ้ำ ${dupCount} คัน)` : "")
+        );
+        return;
+      }
 
       const nextIds = new Set(nextVehicles.map((v) => v.id));
       const removedIds = state.vehicles
@@ -2807,7 +2860,7 @@ function restoreJson(file) {
         });
       }
       renderAll();
-      showToast(`กู้คืนข้อมูลสำเร็จ (${state.vehicles.length} คัน)`);
+      showToast(`ล้างข้อมูลเดิมและนำเข้าสำเร็จ (${state.vehicles.length} คัน)`);
     } catch {
       showToast("ไฟล์สำรองไม่ถูกต้อง กรุณาเลือกไฟล์ .json ที่ส่งออกจากแอปนี้");
     }
@@ -3179,6 +3232,16 @@ function bindEvents() {
   els.confirmModal.addEventListener("cancel", (e) => {
     e.preventDefault();
     resolveConfirm(false);
+  });
+
+  // Import Mode Modal events
+  els.btnCloseImportModeModal.addEventListener("click", () => resolveImportMode(null));
+  els.btnCancelImportMode.addEventListener("click", () => resolveImportMode(null));
+  els.btnImportMerge.addEventListener("click", () => resolveImportMode("merge"));
+  els.btnImportReplace.addEventListener("click", () => resolveImportMode("replace"));
+  els.importModeModal.addEventListener("cancel", (e) => {
+    e.preventDefault();
+    resolveImportMode(null);
   });
 
   // Billing Settings Modal events

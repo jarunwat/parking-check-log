@@ -573,6 +573,26 @@
     </div>
   </dialog>
 
+  <!-- Import Mode Modal -->
+  <dialog id="importModeModal" class="modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>นำเข้าข้อมูลจากไฟล์ (.json)</h3>
+        <button id="btnCloseImportModeModal" type="button" class="icon-close" aria-label="ปิดหน้าต่าง">✕</button>
+      </div>
+      <div class="modal-body">
+        <p id="importModeMessage" class="confirm-message">-</p>
+      </div>
+      <div class="modal-footer">
+        <button id="btnCancelImportMode" type="button" class="btn btn-ghost">ยกเลิก</button>
+        <div class="modal-footer-right">
+          <button id="btnImportMerge" type="button" class="btn btn-primary">ผสานเพิ่มเฉพาะคันใหม่</button>
+          <button id="btnImportReplace" type="button" class="btn btn-danger">ล้างของเดิมและแทนที่ทั้งหมด</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
   <!-- Toast notification -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
