@@ -19,6 +19,8 @@ rules_version = '2';
 //   - note: string (required, length 0..300)
 //   - firstSeen: string (required, YYYY-MM-DD, length == 10)
 //   - dates: list of YYYY-MM-DD strings (required, size <= 2000; first/last validated)
+//   - morningDates: list of YYYY-MM-DD strings (required, size <= 2000; first/last validated)
+//   - eveningDates: list of YYYY-MM-DD strings (required, size <= 2000; first/last validated)
 //   - updatedAt: timestamp (required, e.g., serverTimestamp())
 //   - billingPackage: string (required, enum: 'daily' | 'weekly' | 'monthly')
 //   - customPrice: null or number (required, 0 <= value <= 1000000 if non-null)
@@ -204,6 +206,8 @@ service cloud.firestore {
         'note',
         'firstSeen',
         'dates',
+        'morningDates',
+        'eveningDates',
         'updatedAt',
         'billingPackage',
         'customPrice',
@@ -232,6 +236,8 @@ service cloud.firestore {
         validStringLength(data.note, 0, 300) &&
         isValidIsoDateString(data.firstSeen) &&
         isValidDateList(data.dates, 2000) &&
+        isValidDateList(data.morningDates, 2000) &&
+        isValidDateList(data.eveningDates, 2000) &&
         data.updatedAt is timestamp &&
         data.billingPackage is string &&
         data.billingPackage in validPackages &&

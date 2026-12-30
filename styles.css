@@ -25,6 +25,14 @@
   --success-bg: #e7f9f4;
   --success-border: #8be0cb;
 
+  --morning-bg: #fef3c7;
+  --morning-border: #f59e0b;
+  --morning-text: #b45309;
+
+  --evening-bg: #e0e7ff;
+  --evening-border: #6366f1;
+  --evening-text: #3730a3;
+
   --new-accent: #b45309;
   --new-bg: #fef7e6;
   --new-border: #f8d386;
@@ -537,7 +545,56 @@ button:focus-visible {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+}
+
+.shift-mode-group,
+.keyboard-mode-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
+}
+
+.shift-mode-toggle {
+  display: inline-flex;
+  background: #f1f5f7;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 2px;
+  gap: 3px;
+}
+
+.shift-pill {
+  border: 1px solid transparent;
+  background: transparent;
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  padding: 6px 13px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.shift-pill:hover {
+  color: var(--text);
+}
+
+.shift-pill.is-morning.active {
+  background: var(--morning-bg);
+  color: var(--morning-text);
+  border-color: var(--morning-border);
+  box-shadow: 0 1px 4px rgba(245, 158, 11, 0.22);
+}
+
+.shift-pill.is-evening.active {
+  background: var(--evening-bg);
+  color: var(--evening-text);
+  border-color: var(--evening-border);
+  box-shadow: 0 1px 4px rgba(99, 102, 241, 0.22);
 }
 
 .search-mode-label {
@@ -808,6 +865,24 @@ button:focus-visible {
   border: 1px solid var(--success-border);
 }
 
+.badge-shift-morning {
+  background: var(--morning-bg);
+  color: var(--morning-text);
+  border: 1px solid #fcd34d;
+}
+
+.badge-shift-evening {
+  background: var(--evening-bg);
+  color: var(--evening-text);
+  border: 1px solid #a5b4fc;
+}
+
+.badge-shift-legacy {
+  background: var(--success-bg);
+  color: var(--success);
+  border: 1px solid var(--success-border);
+}
+
 .badge-car {
   background: #f0f9ff;
   color: #0369a1;
@@ -1004,6 +1079,38 @@ button:focus-visible {
   border: 1.5px solid var(--aqua);
 }
 
+.legend-split {
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  width: 30px;
+  height: 20px;
+  border-radius: 5px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  margin-right: 4px;
+  vertical-align: middle;
+  background: var(--surface);
+}
+
+.legend-split i {
+  font-style: normal;
+  font-size: 0.68rem;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  line-height: 1;
+}
+
+.legend-split i.is-m {
+  background: var(--morning-bg);
+  color: var(--morning-text);
+}
+
+.legend-split i.is-e {
+  background: var(--evening-bg);
+  color: var(--evening-text);
+}
+
 /* Paper-style Grid Table */
 .table-scroll {
   overflow: auto;
@@ -1141,12 +1248,17 @@ button:focus-visible {
   width: 100%;
   height: 40px;
   border: none;
+  padding: 0;
   background: transparent;
   cursor: pointer;
+  font-family: inherit;
   font-size: 1rem;
   font-weight: 700;
   color: transparent;
-  transition: background 0.12s ease, color 0.12s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.12s ease, color 0.12s ease, filter 0.12s ease;
 }
 
 .tick-btn:hover {
@@ -1161,6 +1273,41 @@ button:focus-visible {
 
 .tick-btn.is-checked:hover {
   background: #cef4ea;
+}
+
+.tick-btn.is-split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: stretch;
+  color: var(--text);
+}
+
+.tick-btn.is-split:hover {
+  background: transparent;
+  filter: brightness(0.95);
+}
+
+.tick-half {
+  display: grid;
+  place-items: center;
+  font-size: 0.72rem;
+  font-weight: 800;
+  line-height: 1;
+  color: transparent;
+}
+
+.tick-half.is-morning {
+  border-right: 1px solid rgba(15, 23, 42, 0.06);
+}
+
+.tick-half.is-morning.is-on {
+  background: var(--morning-bg);
+  color: var(--morning-text);
+}
+
+.tick-half.is-evening.is-on {
+  background: var(--evening-bg);
+  color: var(--evening-text);
 }
 
 .sum-col {
@@ -1317,6 +1464,16 @@ button:focus-visible {
 .today-card.checked {
   background: #f7fdfb;
   border-color: var(--success-border);
+}
+
+.today-card.is-morning-only {
+  background: #fffdf5;
+  border-color: #fcd34d;
+}
+
+.today-card.is-evening-checked {
+  background: #f5f7ff;
+  border-color: #a5b4fc;
 }
 
 .today-card-title {
@@ -2072,6 +2229,18 @@ button:focus-visible {
   .quick-go-btn {
     padding: 0 14px;
     min-height: 46px;
+  }
+
+  .shift-mode-group,
+  .keyboard-mode-group {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .shift-pill {
+    min-height: 40px;
+    padding: 8px 16px;
+    font-size: 0.9rem;
   }
 
   .instant-new-box {

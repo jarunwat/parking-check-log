@@ -123,6 +123,19 @@ function formatThaiShortDate(iso) {
 
 const INITIAL_TODAY_ISO = getTodayISO();
 
+function getDefaultShift() {
+  return new Date().getHours() < 13 ? "morning" : "evening";
+}
+
+const SHIFT_META = {
+  morning: { key: "morning", label: "เช้า", icon: "☀️", short: "ช" },
+  evening: { key: "evening", label: "เย็น", icon: "🌙", short: "ย" },
+};
+
+function getShiftMeta(shift) {
+  return shift === "evening" ? SHIFT_META.evening : SHIFT_META.morning;
+}
+
 const BILLING_PACKAGES = [
   { key: "monthly", label: "รายเดือน", shortLabel: "เดือน", badgeClass: "badge-pkg-monthly" },
   { key: "weekly", label: "รายสัปดาห์", shortLabel: "สัปดาห์", badgeClass: "badge-pkg-weekly" },
@@ -208,6 +221,7 @@ const state = {
   vehicles: [],
   billingSettings: cloneDefaultBillingSettings(),
   activeDate: INITIAL_TODAY_ISO,
+  activeShift: getDefaultShift(),
   billingRefDate: INITIAL_TODAY_ISO,
   viewYear: new Date().getFullYear(),
   viewMonth: new Date().getMonth(), // 0-11
@@ -276,6 +290,8 @@ const els = {
   statRevenueBreakdown: document.getElementById("statRevenueBreakdown"),
   activeDateInput: document.getElementById("activeDateInput"),
   btnJumpToday: document.getElementById("btnJumpToday"),
+  btnShiftMorning: document.getElementById("btnShiftMorning"),
+  btnShiftEvening: document.getElementById("btnShiftEvening"),
   btnModeFull: document.getElementById("btnModeFull"),
   btnModeNumeric: document.getElementById("btnModeNumeric"),
   plateSearchInput: document.getElementById("plateSearchInput"),
@@ -450,6 +466,15 @@ function normalizeVehicleRecord(v) {
     a.periodStart.localeCompare(b.periodStart)
   );
 
+  const morningDates = Array.isArray(v.morningDates)
+    ? [...new Set(v.morningDates.filter(isValidIsoDate))].sort()
+    : [];
+  const eveningDates = Array.isArray(v.eveningDates)
+    ? [...new Set(v.eveningDates.filter(isValidIsoDate))].sort()
+    : [];
+  const rawDates = Array.isArray(v.dates) ? v.dates.filter(isValidIsoDate) : [];
+  const dates = [...new Set([...rawDates, ...morningDates, ...eveningDates])].sort();
+
   return {
     id: v.id || makeId(),
     plate,
@@ -458,7 +483,9 @@ function normalizeVehicleRecord(v) {
     type,
     note: v.note || "",
     firstSeen,
-    dates: Array.isArray(v.dates) ? [...new Set(v.dates)].sort() : [],
+    dates,
+    morningDates,
+    eveningDates,
     billingPackage,
     customPrice,
     monthlyCutoffOverride,
@@ -1051,23 +1078,111 @@ function isCheckedOn(vehicle, isoDate) {
   return vehicle.dates.includes(isoDate);
 }
 
-function toggleCheckDate(vehicleId, isoDate) {
+function isCheckedInShift(vehicle, isoDate, shift) {
+  if (shift === "morning") return Array.isArray(vehicle.morningDates) && vehicle.morningDates.includes(isoDate);
+  if (shift === "evening") return Array.isArray(vehicle.eveningDates) && vehicle.eveningDates.includes(isoDate);
+  return false;
+}
+
+function getDayShiftState(vehicle, isoDate) {
+  const hasM = isCheckedInShift(vehicle, isoDate, "morning");
+  const hasE = isCheckedInShift(vehicle, isoDate, "evening");
+  if (hasM && hasE) return "both";
+  if (hasM) return "morning";
+  if (hasE) return "evening";
+  if (isCheckedOn(vehicle, isoDate)) return "legacy";
+  return "none";
+}
+
+function createShiftStatusBadges(vehicle, isoDate) {
+  const st = getDayShiftState(vehicle, isoDate);
+  const badges = [];
+  if (st === "morning" || st === "both") {
+    const m = document.createElement("span");
+    m.className = "badge badge-shift-morning";
+    m.textContent = "☀️ เช้า";
+    badges.push(m);
+  }
+  if (st === "evening" || st === "both") {
+    const e = document.createElement("span");
+    e.className = "badge badge-shift-evening";
+    e.textContent = "🌙 เย็น";
+    badges.push(e);
+  }
+  if (st === "legacy") {
+    const l = document.createElement("span");
+    l.className = "badge badge-shift-legacy";
+    l.textContent = "✓ เดิม";
+    badges.push(l);
+  }
+  return badges;
+}
+
+function ensureCheckedInShift(vehicle, isoDate, shift = state.activeShift) {
+  if (!Array.isArray(vehicle.morningDates)) vehicle.morningDates = [];
+  if (!Array.isArray(vehicle.eveningDates)) vehicle.eveningDates = [];
+  const targetArr = shift === "evening" ? vehicle.eveningDates : vehicle.morningDates;
+  let changed = false;
+  if (!targetArr.includes(isoDate)) {
+    targetArr.push(isoDate);
+    targetArr.sort();
+    changed = true;
+  }
+  if (!vehicle.dates.includes(isoDate)) {
+    vehicle.dates.push(isoDate);
+    vehicle.dates.sort();
+    changed = true;
+  }
+  return changed;
+}
+
+function toggleCheckDate(vehicleId, isoDate, shift = state.activeShift) {
   const v = state.vehicles.find((item) => item.id === vehicleId);
   if (!v) return;
+  if (!Array.isArray(v.morningDates)) v.morningDates = [];
+  if (!Array.isArray(v.eveningDates)) v.eveningDates = [];
 
-  const idx = v.dates.indexOf(isoDate);
+  const targetArr = shift === "evening" ? v.eveningDates : v.morningDates;
+  const otherArr = shift === "evening" ? v.morningDates : v.eveningDates;
+  const shiftMeta = getShiftMeta(shift);
+
+  const idx = targetArr.indexOf(isoDate);
   if (idx >= 0) {
-    v.dates.splice(idx, 1);
-    showToast(`ยกเลิกติ๊ก ${v.plate} วันที่ ${formatThaiShortDate(isoDate)}`);
+    targetArr.splice(idx, 1);
+    if (!otherArr.includes(isoDate)) {
+      const dateIdx = v.dates.indexOf(isoDate);
+      if (dateIdx >= 0) v.dates.splice(dateIdx, 1);
+    }
+    showToast(`ยกเลิกติ๊ก${shiftMeta.label} ${v.plate} วันที่ ${formatThaiShortDate(isoDate)}`);
   } else {
-    v.dates.push(isoDate);
-    v.dates.sort();
+    targetArr.push(isoDate);
+    targetArr.sort();
+    if (!v.dates.includes(isoDate)) {
+      v.dates.push(isoDate);
+      v.dates.sort();
+    }
     if (isoDate === state.activeDate) {
       state.recentCheckedVehicleId = v.id;
     }
-    showToast(`ติ๊กมาจอดแล้ว: ${v.plate}`);
+    showToast(`${shiftMeta.icon} ติ๊กมาจอด (${shiftMeta.label}): ${v.plate}`);
   }
   syncVehicleUpsert(v);
+  renderAll();
+}
+
+function syncShiftToggleUI() {
+  const isMorning = state.activeShift === "morning";
+  els.btnShiftMorning.classList.toggle("active", isMorning);
+  els.btnShiftMorning.setAttribute("aria-pressed", isMorning ? "true" : "false");
+  els.btnShiftEvening.classList.toggle("active", !isMorning);
+  els.btnShiftEvening.setAttribute("aria-pressed", !isMorning ? "true" : "false");
+  const meta = getShiftMeta(state.activeShift);
+  els.btnQuickSubmit.textContent = `${meta.icon} เช็ก${meta.label}`;
+}
+
+function setActiveShift(shift) {
+  state.activeShift = shift === "evening" ? "evening" : "morning";
+  syncShiftToggleUI();
   renderAll();
 }
 
@@ -1081,13 +1196,12 @@ function addVehicleAndCheck(plateRaw, billingPackage, vehicleKind, note, isoDate
 
   const duplicate = state.vehicles.find((v) => normalizePlate(v.plate) === norm);
   if (duplicate) {
-    if (!isCheckedOn(duplicate, isoDate)) {
-      duplicate.dates.push(isoDate);
-      duplicate.dates.sort();
+    const shiftMeta = getShiftMeta(state.activeShift);
+    if (ensureCheckedInShift(duplicate, isoDate, state.activeShift)) {
       syncVehicleUpsert(duplicate);
     }
     state.recentCheckedVehicleId = duplicate.id;
-    showToast(`รถทะเบียน ${duplicate.plate} มีในสมุดแล้ว — ติ๊กมาจอดให้เรียบร้อย`);
+    showToast(`รถทะเบียน ${duplicate.plate} มีในสมุดแล้ว — ติ๊ก${shiftMeta.label}ให้เรียบร้อย`);
     els.plateSearchInput.value = "";
     state.searchQuery = "";
     state.quickNewKindOverride = null;
@@ -1115,6 +1229,8 @@ function addVehicleAndCheck(plateRaw, billingPackage, vehicleKind, note, isoDate
     note: (note || "").trim().slice(0, 300),
     firstSeen: isoDate,
     dates: [isoDate],
+    morningDates: state.activeShift === "morning" ? [isoDate] : [],
+    eveningDates: state.activeShift === "evening" ? [isoDate] : [],
     billingPackage: resolvedPkg,
     customPrice: null,
     monthlyCutoffOverride: null,
@@ -1133,7 +1249,8 @@ function addVehicleAndCheck(plateRaw, billingPackage, vehicleKind, note, isoDate
   state.duplicateWarning = null;
   const kindMeta = getVehicleKindMeta(resolvedKind);
   const pkgMeta = getPackageMeta(resolvedPkg);
-  showToast(`เพิ่ม${kindMeta.label} "${displayPlate}" (${pkgMeta.label}) และติ๊กมาวันนี้แล้ว!`);
+  const shiftMeta = getShiftMeta(state.activeShift);
+  showToast(`เพิ่ม${kindMeta.label} "${displayPlate}" (${pkgMeta.label}) และติ๊ก${shiftMeta.label}แล้ว!`);
   renderAll();
 
   if (autoOpenPay) {
@@ -1176,13 +1293,12 @@ function findEnterCandidates(raw) {
 }
 
 function checkInExistingFromQuick(vehicle) {
-  if (!isCheckedOn(vehicle, state.activeDate)) {
-    vehicle.dates.push(state.activeDate);
-    vehicle.dates.sort();
+  const shiftMeta = getShiftMeta(state.activeShift);
+  if (ensureCheckedInShift(vehicle, state.activeDate, state.activeShift)) {
     syncVehicleUpsert(vehicle);
-    showToast(`ติ๊กมาจอดแล้ว: ${vehicle.plate}`);
+    showToast(`${shiftMeta.icon} ติ๊กมาจอด (${shiftMeta.label}): ${vehicle.plate}`);
   } else {
-    showToast(`✓ ${vehicle.plate} ติ๊กมาแล้ววันนี้`);
+    showToast(`✓ ${vehicle.plate} ติ๊ก${shiftMeta.label}แล้ววันนี้`);
   }
   state.recentCheckedVehicleId = vehicle.id;
   els.plateSearchInput.value = "";
@@ -1300,7 +1416,7 @@ function renderRecentCheckinBar() {
     payBadge.textContent = `${formatBaht(dateEval.unitRate)}/วัน`;
   }
 
-  info.append(lead, platePill, pkgBadge, payBadge);
+  info.append(lead, platePill, ...createShiftStatusBadges(v, state.activeDate), pkgBadge, payBadge);
 
   const actions = document.createElement("div");
   actions.className = "recent-checkin-actions";
@@ -1352,6 +1468,14 @@ function getFilteredVehicles() {
     if (state.filterType === "regular" && v.type !== "regular") return false;
     if (state.filterType === "new" && v.type !== "new") return false;
     if (state.filterType === "checked-active" && !isCheckedOn(v, state.activeDate)) return false;
+    if (state.filterType === "checked-morning" && !isCheckedInShift(v, state.activeDate, "morning")) return false;
+    if (state.filterType === "checked-evening" && !isCheckedInShift(v, state.activeDate, "evening")) return false;
+    if (
+      state.filterType === "morning-only" &&
+      (!isCheckedInShift(v, state.activeDate, "morning") || isCheckedInShift(v, state.activeDate, "evening"))
+    ) {
+      return false;
+    }
 
     return true;
   });
@@ -1410,13 +1534,15 @@ function renderStats() {
   els.todayLabel.textContent = formatThaiShortDate(d);
 
   const checkedToday = state.vehicles.filter((v) => isCheckedOn(v, d));
+  const morningTodayCount = state.vehicles.filter((v) => isCheckedInShift(v, d, "morning")).length;
+  const eveningTodayCount = state.vehicles.filter((v) => isCheckedInShift(v, d, "evening")).length;
   const newToday = state.vehicles.filter((v) => v.firstSeen === d && isCheckedOn(v, d));
   const monthlyCount = state.vehicles.filter((v) => v.billingPackage === "monthly").length;
   const weeklyCount = state.vehicles.filter((v) => v.billingPackage === "weekly").length;
   const dailyCount = state.vehicles.filter((v) => v.billingPackage === "daily").length;
 
   els.statTodayCount.textContent = String(checkedToday.length);
-  els.statTodayBreakdown.textContent = formatKindBreakdown(checkedToday);
+  els.statTodayBreakdown.textContent = `เช้า ${morningTodayCount} • เย็น ${eveningTodayCount} | ${formatKindBreakdown(checkedToday)}`;
 
   els.statNewTodayCount.textContent = String(newToday.length);
   els.statNewBreakdown.textContent = formatKindBreakdown(newToday);
@@ -1473,7 +1599,8 @@ function renderInstantResult() {
     const maxShown = state.duplicateWarning ? Math.max(6, enterCandidates.length) : 6;
 
     matches.slice(0, maxShown).forEach((v) => {
-      const checked = isCheckedOn(v, state.activeDate);
+      const shiftMeta = getShiftMeta(state.activeShift);
+      const checkedInShift = isCheckedInShift(v, state.activeDate, state.activeShift);
       const isCandidate = candidateIds.has(v.id);
       const row = document.createElement("div");
       row.className = `instant-match-item${
@@ -1490,6 +1617,7 @@ function renderInstantResult() {
       const kindBadge = createKindBadge(v.vehicleKind);
 
       const pkgBadge = createPackageBadge(v.billingPackage);
+      const shiftBadges = createShiftStatusBadges(v, state.activeDate);
 
       const dateEval = evaluateVehicleBillingOnDate(v, state.activeDate);
       const payBadge = document.createElement("span");
@@ -1510,7 +1638,7 @@ function renderInstantResult() {
       const lastDate = v.dates.length ? formatThaiShortDate(v.dates[v.dates.length - 1]) : "ยังไม่เคยติ๊ก";
       countSpan.textContent = `${v.note ? `${v.note} • ` : ""}เคยมา ${v.dates.length} วัน (ล่าสุด: ${lastDate})`;
 
-      info.append(plateSpan, kindBadge, pkgBadge, payBadge, countSpan);
+      info.append(plateSpan, kindBadge, pkgBadge, ...shiftBadges, payBadge, countSpan);
 
       const actions = document.createElement("div");
       actions.style.display = "flex";
@@ -1519,19 +1647,19 @@ function renderInstantResult() {
 
       const tickBtn = document.createElement("button");
       tickBtn.type = "button";
-      tickBtn.className = checked ? "btn btn-secondary" : "btn btn-success";
+      tickBtn.className = checkedInShift ? "btn btn-secondary" : "btn btn-success";
       const isSingleEnterTarget = enterCandidates.length === 1 && isCandidate;
-      tickBtn.textContent = checked
-        ? "✓ ติ๊กแล้ววันนี้ (กดเพื่อยกเลิก)"
+      tickBtn.textContent = checkedInShift
+        ? `✓ ติ๊ก${shiftMeta.label}แล้ว (กดยกเลิก)`
         : isSingleEnterTarget
-          ? "✓ ติ๊กมาจอดวันนี้ (Enter)"
-          : "✓ ติ๊กมาจอดวันนี้";
+          ? `${shiftMeta.icon} ติ๊กมา (${shiftMeta.label}) (Enter)`
+          : `${shiftMeta.icon} ติ๊กมา (${shiftMeta.label})`;
       tickBtn.addEventListener("click", () => {
-        if (state.duplicateWarning && !checked) {
+        if (state.duplicateWarning && !checkedInShift) {
           checkInExistingFromQuick(v);
         } else {
           state.duplicateWarning = null;
-          toggleCheckDate(v.id, state.activeDate);
+          toggleCheckDate(v.id, state.activeDate, state.activeShift);
         }
       });
 
@@ -1742,8 +1870,8 @@ function appendGridVehicleRow(v, daysInMonth, monthPrefix) {
 
   for (let day = 1; day <= daysInMonth; day++) {
     const iso = `${monthPrefix}-${String(day).padStart(2, "0")}`;
-    const checked = isCheckedOn(v, iso);
-    if (checked) monthSum++;
+    const shiftState = getDayShiftState(v, iso);
+    if (shiftState !== "none") monthSum++;
 
     const td = document.createElement("td");
     if (iso === state.activeDate) {
@@ -1752,13 +1880,40 @@ function appendGridVehicleRow(v, daysInMonth, monthPrefix) {
 
     const tickBtn = document.createElement("button");
     tickBtn.type = "button";
-    tickBtn.className = `tick-btn${checked ? " is-checked" : ""}`;
-    tickBtn.textContent = checked ? "✓" : "·";
+
+    if (shiftState === "morning" || shiftState === "evening" || shiftState === "both") {
+      tickBtn.className = "tick-btn is-split";
+      const mHalf = document.createElement("span");
+      mHalf.className = `tick-half is-morning${shiftState === "morning" || shiftState === "both" ? " is-on" : ""}`;
+      mHalf.textContent = shiftState === "morning" || shiftState === "both" ? "ช" : "";
+
+      const eHalf = document.createElement("span");
+      eHalf.className = `tick-half is-evening${shiftState === "evening" || shiftState === "both" ? " is-on" : ""}`;
+      eHalf.textContent = shiftState === "evening" || shiftState === "both" ? "ย" : "";
+
+      tickBtn.append(mHalf, eHalf);
+    } else if (shiftState === "legacy") {
+      tickBtn.className = "tick-btn is-checked";
+      tickBtn.textContent = "✓";
+    } else {
+      tickBtn.className = "tick-btn";
+      tickBtn.textContent = "·";
+    }
+
+    const stateLabels = {
+      both: "มาเช้าและเย็น",
+      morning: "มาเฉพาะเช้า",
+      evening: "มาเฉพาะเย็น",
+      legacy: "มาจอดแล้ว (ข้อมูลเดิม)",
+      none: "ยังไม่ติ๊ก",
+    };
+    const activeShiftLabel = getShiftMeta(state.activeShift).label;
+    tickBtn.title = `${v.plate} วันที่ ${day}: ${stateLabels[shiftState]} (คลิกเพื่อติ๊ก/ยกเลิกรอบ${activeShiftLabel})`;
     tickBtn.setAttribute(
       "aria-label",
-      `${v.plate} วันที่ ${day} ${checked ? "มาจอดแล้ว" : "ยังไม่ติ๊ก"}`
+      `${v.plate} วันที่ ${day} ${stateLabels[shiftState]}`
     );
-    tickBtn.addEventListener("click", () => toggleCheckDate(v.id, iso));
+    tickBtn.addEventListener("click", () => toggleCheckDate(v.id, iso, state.activeShift));
 
     td.appendChild(tickBtn);
     tr.appendChild(td);
@@ -1912,18 +2067,33 @@ function renderTodayCardsSection(titleText, kindClass, list) {
   const grid = document.createElement("div");
   grid.className = "today-cards";
 
-  // Sort checked items first, then alphabetically
+  // Sort: checked in active shift first, then checked in other shift (e.g. morning-only when in evening mode), then unchecked
+  const sortRank = (v) => {
+    if (isCheckedInShift(v, state.activeDate, state.activeShift)) return 0;
+    if (isCheckedOn(v, state.activeDate)) return 1;
+    return 2;
+  };
   const sorted = [...list].sort((a, b) => {
-    const aChecked = isCheckedOn(a, state.activeDate) ? 0 : 1;
-    const bChecked = isCheckedOn(b, state.activeDate) ? 0 : 1;
-    if (aChecked !== bChecked) return aChecked - bChecked;
+    const rDiff = sortRank(a) - sortRank(b);
+    if (rDiff !== 0) return rDiff;
     return a.plate.localeCompare(b.plate, "th");
   });
 
+  const shiftMeta = getShiftMeta(state.activeShift);
+
   sorted.forEach((v) => {
-    const checked = isCheckedOn(v, state.activeDate);
+    const shiftState = getDayShiftState(v, state.activeDate);
+    const checkedInShift = isCheckedInShift(v, state.activeDate, state.activeShift);
     const card = document.createElement("div");
-    card.className = `today-card${checked ? " checked" : ""}`;
+    let cardClass = "today-card";
+    if (shiftState === "evening" || shiftState === "both") {
+      cardClass += " is-evening-checked";
+    } else if (shiftState === "morning") {
+      cardClass += " is-morning-only";
+    } else if (shiftState === "legacy") {
+      cardClass += " checked";
+    }
+    card.className = cardClass;
 
     const left = document.createElement("div");
     const title = document.createElement("div");
@@ -1941,6 +2111,7 @@ function renderTodayCardsSection(titleText, kindClass, list) {
 
     const kindBadge = createKindBadge(v.vehicleKind);
     const pkgBadge = createPackageBadge(v.billingPackage);
+    const shiftBadges = createShiftStatusBadges(v, state.activeDate);
     const dateEval = evaluateVehicleBillingOnDate(v, state.activeDate);
 
     const payBadge = document.createElement("span");
@@ -1955,7 +2126,7 @@ function renderTodayCardsSection(titleText, kindClass, list) {
       payBadge.textContent = `${formatBaht(dateEval.unitRate)}/วัน`;
     }
 
-    title.append(plateBtn, kindBadge, pkgBadge, payBadge);
+    title.append(plateBtn, kindBadge, pkgBadge, ...shiftBadges, payBadge);
 
     const meta = document.createElement("div");
     meta.className = "today-card-meta";
@@ -1968,9 +2139,11 @@ function renderTodayCardsSection(titleText, kindClass, list) {
 
     const tickBtn = document.createElement("button");
     tickBtn.type = "button";
-    tickBtn.className = checked ? "btn btn-success" : "btn btn-secondary";
-    tickBtn.textContent = checked ? "✓ มาแล้ว" : "ติ๊กมา";
-    tickBtn.addEventListener("click", () => toggleCheckDate(v.id, state.activeDate));
+    tickBtn.className = checkedInShift ? "btn btn-success" : "btn btn-secondary";
+    tickBtn.textContent = checkedInShift
+      ? `✓ ${shiftMeta.label}แล้ว`
+      : `${shiftMeta.icon} ติ๊ก${shiftMeta.label}`;
+    tickBtn.addEventListener("click", () => toggleCheckDate(v.id, state.activeDate, state.activeShift));
     cardActions.appendChild(tickBtn);
 
     if (dateEval.status === "unpaid" && dateEval.unpaidEntries.length > 0) {
@@ -2377,7 +2550,10 @@ function openVehicleModal(vehicleId) {
       .forEach((iso) => {
         const chip = document.createElement("span");
         chip.className = "history-chip";
-        chip.textContent = formatThaiShortDate(iso);
+        const st = getDayShiftState(v, iso);
+        const shiftSuffix =
+          st === "both" ? " (ช+ย)" : st === "morning" ? " (ช)" : st === "evening" ? " (ย)" : "";
+        chip.textContent = `${formatThaiShortDate(iso)}${shiftSuffix}`;
         els.modalHistoryList.appendChild(chip);
       });
   }
@@ -2524,6 +2700,8 @@ function loadDemoData() {
       note: "เก๋งขาว คุณสมชาย",
       firstSeen: d3,
       dates: [d3, d2, d1, d0],
+      morningDates: [d2, d1, d0],
+      eveningDates: [d1, d0],
       payments: [
         {
           periodKey: monthlyCycle.periodKey,
@@ -2546,6 +2724,8 @@ function loadDemoData() {
       note: "กระบะดำ ร้านกาแฟ",
       firstSeen: d3,
       dates: [d3, d1, d0],
+      morningDates: [d1, d0],
+      eveningDates: [d1],
       payments: [],
     },
     {
@@ -2570,6 +2750,8 @@ function loadDemoData() {
       note: "รถส่งของ (มาครั้งแรก)",
       firstSeen: d0,
       dates: [d0],
+      morningDates: [],
+      eveningDates: [d0],
       payments: [],
     },
     {
@@ -2582,6 +2764,8 @@ function loadDemoData() {
       note: "เวฟแดง พี่บอย",
       firstSeen: d3,
       dates: [d3, d2, d0],
+      morningDates: [d2, d0],
+      eveningDates: [d0],
       payments: [],
     },
     {
@@ -2722,9 +2906,11 @@ function exportCsv() {
     let sum = 0;
     for (let day = 1; day <= daysInMonthCount; day++) {
       const iso = `${monthPrefix}-${String(day).padStart(2, "0")}`;
-      const yes = isCheckedOn(v, iso);
-      if (yes) sum++;
-      row.push(yes ? "✓" : "");
+      const st = getDayShiftState(v, iso);
+      if (st !== "none") sum++;
+      const cellMark =
+        st === "both" ? "ช+ย" : st === "morning" ? "ช" : st === "evening" ? "ย" : st === "legacy" ? "✓" : "";
+      row.push(cellMark);
     }
     row.push(
       String(sum),
@@ -2899,7 +3085,11 @@ function switchMainTab(tabName) {
 
 function bindEvents() {
   els.activeDateInput.value = state.activeDate;
+  syncShiftToggleUI();
   setQuickInputMode(state.inputMode, false);
+
+  els.btnShiftMorning.addEventListener("click", () => setActiveShift("morning"));
+  els.btnShiftEvening.addEventListener("click", () => setActiveShift("evening"));
 
   els.btnToggleTopbarTools.addEventListener("click", () => {
     const isOpen = els.topbarTools.classList.toggle("is-open");

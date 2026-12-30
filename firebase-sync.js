@@ -90,9 +90,16 @@ function sanitizePaymentEntry(p) {
 function toFirestoreVehiclePayload(v) {
   const plate = String(v.plate || "").trim().slice(0, 80);
   const plateNorm = (v.plateNorm || plate.replace(/[\s\-·.]+/g, "").toLowerCase()).trim().slice(0, 80);
-  const validDates = Array.isArray(v.dates)
-    ? [...new Set(v.dates.filter((d) => isIsoDate(d)))].sort().slice(0, 2000)
+  const validMorningDates = Array.isArray(v.morningDates)
+    ? [...new Set(v.morningDates.filter((d) => isIsoDate(d)))].sort().slice(0, 2000)
     : [];
+  const validEveningDates = Array.isArray(v.eveningDates)
+    ? [...new Set(v.eveningDates.filter((d) => isIsoDate(d)))].sort().slice(0, 2000)
+    : [];
+  const rawDates = Array.isArray(v.dates) ? v.dates.filter((d) => isIsoDate(d)) : [];
+  const validDates = [...new Set([...rawDates, ...validMorningDates, ...validEveningDates])]
+    .sort()
+    .slice(0, 2000);
   const firstSeen = isIsoDate(v.firstSeen) ? v.firstSeen : todayFallbackISO();
   const packageStartDate = isIsoDate(v.packageStartDate) ? v.packageStartDate : firstSeen;
   const billingPackage = VALID_PACKAGES.includes(v.billingPackage)
@@ -125,6 +132,8 @@ function toFirestoreVehiclePayload(v) {
     note: String(v.note || "").trim().slice(0, 300),
     firstSeen,
     dates: validDates,
+    morningDates: validMorningDates,
+    eveningDates: validEveningDates,
     billingPackage,
     customPrice,
     monthlyCutoffOverride,

@@ -114,10 +114,19 @@
 
       <div class="quick-search-row">
         <div class="search-mode-bar">
-          <span class="search-mode-label">แป้นพิมพ์มือถือ:</span>
-          <div class="input-mode-toggle" role="group" aria-label="สลับรูปแบบแป้นพิมพ์">
-            <button id="btnModeFull" type="button" class="mode-pill active" aria-pressed="true">🔤 ทะเบียนเต็ม</button>
-            <button id="btnModeNumeric" type="button" class="mode-pill" aria-pressed="false">🔢 ตัวเลข (กดไว)</button>
+          <div class="shift-mode-group">
+            <span class="search-mode-label">รอบเช็ก:</span>
+            <div class="shift-mode-toggle" role="group" aria-label="สลับรอบเช็กเช้าหรือเย็น">
+              <button id="btnShiftMorning" type="button" class="shift-pill is-morning active" aria-pressed="true">☀️ เช้า</button>
+              <button id="btnShiftEvening" type="button" class="shift-pill is-evening" aria-pressed="false">🌙 เย็น</button>
+            </div>
+          </div>
+          <div class="keyboard-mode-group">
+            <span class="search-mode-label">แป้นพิมพ์มือถือ:</span>
+            <div class="input-mode-toggle" role="group" aria-label="สลับรูปแบบแป้นพิมพ์">
+              <button id="btnModeFull" type="button" class="mode-pill active" aria-pressed="true">🔤 ทะเบียนเต็ม</button>
+              <button id="btnModeNumeric" type="button" class="mode-pill" aria-pressed="false">🔢 ตัวเลข (กดไว)</button>
+            </div>
           </div>
         </div>
         <div class="search-box">
@@ -206,6 +215,9 @@
             <option value="regular">เฉพาะขาประจำ</option>
             <option value="new">เฉพาะคันใหม่ / ขาจร</option>
             <option value="checked-active">เฉพาะที่มาวันที่เลือก</option>
+            <option value="checked-morning">เฉพาะที่มาเช้า (วันที่เลือก)</option>
+            <option value="checked-evening">เฉพาะที่มาเย็น (วันที่เลือก)</option>
+            <option value="morning-only">มาเช้าแล้ว ยังไม่เช็กเย็น</option>
           </select>
 
           <div id="monthNav" class="month-nav">
@@ -219,7 +231,10 @@
       <!-- View 1: Paper-style Monthly Grid -->
       <div id="viewGrid" class="view-pane">
         <div class="grid-legend">
-          <span><span class="legend-dot checked">✓</span> กดที่ช่องเพื่อติ๊ก / ยกเลิก</span>
+          <span><span class="legend-split"><i class="is-m">ช</i><i></i></span> เช้า</span>
+          <span><span class="legend-split"><i></i><i class="is-e">ย</i></span> เย็น</span>
+          <span><span class="legend-split"><i class="is-m">ช</i><i class="is-e">ย</i></span> เช้า+เย็น</span>
+          <span><span class="legend-dot checked">✓</span> ข้อมูลเดิม</span>
           <span><span class="legend-dot today"></span> คอลัมน์สีฟ้า = วันที่กำลังเลือกเช็ก</span>
           <span><span class="badge badge-car">🚗 รถยนต์</span></span>
           <span><span class="badge badge-moto">🏍️ มอไซค์</span> (3 หลักอัตโนมัติ)</span>
